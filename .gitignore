@@ -10,3 +10,4 @@ htmlcov/
 eval/results.*
 !eval/results.md
 *.log
+__init__.py
