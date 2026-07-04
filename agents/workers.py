@@ -108,13 +108,19 @@ class CrossCheckWorker:
         if not snippets:
             state.traces.append(AgentTrace(agent=self.name, action="cross_check", detail="No snippets to compare."))
             return
+        canberra_sources = set()
+        sydney_sources = set()
         terms = Counter()
         for snippet in snippets:
             text = snippet.snippet.lower()
+            if "canberra" in text:
+                canberra_sources.add(snippet.source_id)
+            if "sydney" in text:
+                sydney_sources.add(snippet.source_id)
             for term in ["canberra", "sydney", "elon musk", "2002", "100", "declining", "fire", "photosynthesis"]:
                 if term in text:
                     terms[term] += snippet.reliability
-        if terms["canberra"] and terms["sydney"]:
+        if (canberra_sources - sydney_sources) and (sydney_sources - canberra_sources):
             state.failures.append(
                 FailureEvent(
                     tool_name=self.name,

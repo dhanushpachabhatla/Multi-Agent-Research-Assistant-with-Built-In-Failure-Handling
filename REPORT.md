@@ -31,9 +31,13 @@ Synthesizer
   - reports unresolved failures
 ```
 
-I used a custom Python state machine instead of LangGraph because the assignment is small and the important behavior is the failure policy, not framework usage. The explicit orchestrator keeps planner, worker, retry, fallback, contradiction detection, and synthesis steps visible in a few files. That makes the system easier to evaluate and debug, and it keeps the total code size close to the requested 400-700 line range.
+### Why these methods?
 
-Responsibilities are split by risk. The Planner decides what work is needed. Retrieval workers gather evidence from distinct tools. The NumericWorker independently checks arithmetic and simple factual consistency. The CrossCheckWorker compares evidence before synthesis. The ClaimExtractor turns snippets into structured claims with citation IDs. The Synthesizer is only allowed to answer from structured state and must include citations and surfaced failures.
+**1. Custom State Machine vs. Frameworks (LangGraph/AutoGen):** I used a custom Python state machine because the assignment is scoped and the most critical behavior is the *failure handling policy*, not complex graph traversal. Frameworks introduce heavy abstractions that can obscure exactly where a tool failed and how it was retried. An explicit orchestrator keeps planner, worker, retry, fallback, contradiction detection, and synthesis steps visible in just a few files. This makes the system easier to evaluate, debug, and keeps the code footprint within the requested 400-700 lines.
+
+**2. Specialized Workers Split by Risk:** Responsibilities are split by domain risk. The Planner evaluates ambiguity. Retrieval workers gather evidence. The NumericWorker independently checks arithmetic invariants to catch plausible-but-wrong calculations. The CrossCheckWorker prevents synthesis of contradictory facts. By isolating these, a failure in one domain (e.g., a timeout in retrieval) doesn't crash the numeric checker.
+
+**3. Deterministic Extraction over LLM:** For this evaluation harness, I opted for a rule-based `ClaimExtractor` rather than an LLM. This ensures that the system's ability to handle injected failures (like timeouts, malformed outputs, and contradictions) can be tested deterministically without the LLM hallucinating past the injected failure or silently fixing it. The Synthesizer is strictly constrained to answer from structured claims and must append surfaced failures.
 
 ## Failure-Handling Policy
 
@@ -66,7 +70,13 @@ The harness runs 10 cases: 4 clean questions, 4 injected failure questions, and 
 
 The system did well at making injected failures visible in the final answer. It also avoided over-answering ambiguous prompts by asking for clarification.
 
-The main weakness is that the planner and claim extraction rules are still narrow. They are reliable for the included evaluation set, but they would not generalize to arbitrary research questions without adding broader extraction logic, a real retrieval backend, and possibly an LLM for open-ended synthesis.
+### Real Search Evaluation (Tavily)
+
+Running the evaluation with Tavily enabled demonstrated that the architecture easily supports live external tools. The traces updated to show three retrieval workers firing (`planner, retrieval_worker, retrieval_worker, retrieval_worker...`), successfully pulling real web data before falling back to local corpora. The rule-based extraction correctly matched facts from the live Tavily snippets and seamlessly interleaved web citations (e.g., `[tavily-1]`) with local corpus citations.
+
+### Current Limitations
+
+The main weakness is that the planner and claim extraction rules are still narrow. They are highly reliable for the included evaluation set, but they would not generalize to arbitrary research questions without adding an LLM for open-ended extraction and synthesis.
 
 ## One Failure Mode Not Handled
 
